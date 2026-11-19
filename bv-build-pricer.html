@@ -88,6 +88,9 @@ ul.notes li.w{color:var(--warn)}
 .split tr.bad td{color:var(--bad);font-weight:700}
 .deposit{margin-top:10px;border:1px solid var(--accent);border-radius:6px;padding:8px 12px;font-size:14px}.deposit b{font-family:inherit}
 .reserve{margin-top:10px;border:1px dashed var(--accent);border-radius:6px;padding:8px 12px;font-size:13px}
+.tcell{display:flex;flex-direction:column;gap:6px;min-width:0}
+label.ovchk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:13px}
+label.ovchk input{width:auto}
 .derived{font-family:var(--mono);font-size:13px;color:var(--accent);margin:12px 0 0;min-height:18px}
 #msg,#where{font-size:13px;color:var(--muted)}
 #where{margin:10px 0 0}
@@ -152,9 +155,9 @@ ul.notes li.w{color:var(--warn)}
       <label>Laser time for the whole run<input id="k-laser" data-k="laser" type="text" data-t="1" placeholder="1:02:49"><span class="pm"></span></label>
       <label>Load and unload, per sheet<input id="k-load" data-k="load" type="text" data-t="1" placeholder="1:30"><span class="pm"></span></label>
       <label>Setup, once per order<input id="k-setup" data-k="setup" type="text" data-t="1" placeholder="5"><span class="pm"></span></label>
-      <label>Finishing, per piece (optional)<input id="k-finish" data-k="finish" type="text" data-t="1"><span class="pm"></span></label>
-      <label>Assembly, per piece<input id="k-assembly" data-k="assembly" type="text" data-t="1"><span class="pm"></span></label>
-      <label>Packing, per piece<input id="k-pack" data-k="pack" type="text" data-t="1"><span class="pm"></span></label>
+      <div class="tcell"><label>Finishing, per piece (optional)<input id="k-finish" data-k="finish" type="text" data-t="1"><span class="pm"></span></label><label class="ovchk"><input type="checkbox" id="k-finishOn" data-k="finishOn"> Done while the laser runs</label><label id="ovw-finish" hidden>Minutes done during the run, per piece<input id="k-finishOv" data-k="finishOv" type="text" data-t="1"><span class="pm"></span></label></div>
+      <div class="tcell"><label>Assembly, per piece<input id="k-assembly" data-k="assembly" type="text" data-t="1"><span class="pm"></span></label><label class="ovchk"><input type="checkbox" id="k-assemblyOn" data-k="assemblyOn"> Done while the laser runs</label><label id="ovw-assembly" hidden>Minutes done during the run, per piece<input id="k-assemblyOv" data-k="assemblyOv" type="text" data-t="1"><span class="pm"></span></label></div>
+      <div class="tcell"><label>Packing, per piece<input id="k-pack" data-k="pack" type="text" data-t="1"><span class="pm"></span></label><label class="ovchk"><input type="checkbox" id="k-packOn" data-k="packOn"> Done while the laser runs</label><label id="ovw-pack" hidden>Minutes done during the run, per piece<input id="k-packOv" data-k="packOv" type="text" data-t="1"><span class="pm"></span></label></div>
     </div>
     <div class="derived" id="derived"></div>
     <details style="margin-top:14px">
@@ -219,6 +222,7 @@ function blankCh(){return {price:'',card:false,sheets:'',qty:'',extraSetup:''}}
 function blankProduct(){
   return {name:'',designId:'',material:'',matCustom:'',size:'',price:'',extras:'',
     sheetsUsed:'',pieces:'',laser:'',load:'',setup:'',finish:'',assembly:'',pack:'',
+    finishOn:false,finishOv:'',assemblyOn:false,assemblyOv:'',packOn:false,packOv:'',
     defect:'',designHrs:'',lifetime:'',
     ch:{single:blankCh(),bulk:blankCh(),fundraiser:blankCh(),wholesale:blankCh()}};
 }
@@ -246,7 +250,13 @@ function compute(s,p,key){
     q=Qin; var sf=q*SU/PM; sb=Math.ceil(sf-1e-9); lm=sf*T/SU; loads=sb; setup=pt(p.setup);
   }
   var perPiece=pt(p.finish)+pt(p.assembly)+pt(p.pack);
-  var hands=setup+loads*pt(p.load)+q*perPiece;
+  /* Overlap: minutes of a line done while the laser runs are already paid by the machine clock, so they are not billed twice. */
+  var ovRaw=0;
+  [['finish','finishOn','finishOv'],['assembly','assemblyOn','assemblyOv'],['pack','packOn','packOv']].forEach(function(L){
+    if(p[L[1]]) ovRaw+=Math.min(Math.max(pt(p[L[2]]),0),pt(p[L[0]]));
+  });
+  var laserPer=T/PM, ov=Math.min(ovRaw,laserPer), ovCapped=ovRaw>laserPer+1e-9;
+  var hands=setup+loads*pt(p.load)+q*(perPiece-ov);
   var mh=lm/60, f=1+d;
   var matT=(sb*price+q*extras)*f, wearT=wp*mh*rate*att*f, hrsT=(mh*att+hands/60)*f;
   var design=(nn(p.designHrs)>0&&nn(p.lifetime)>0)?nn(p.designHrs)*rate/nn(p.lifetime):0;
@@ -255,7 +265,7 @@ function compute(s,p,key){
   var P=nn(c.price), hasP=P>0, net=P*(1-fee), profit=net-cost;
   var out={ok:true,type:type,q:q,sheets:sb,mat:mat,wear:wear,labor:labor,design:design,cost:cost,hpp:hpp,hrs:hrsT,
     fee:fee,be:cost/(1-fee),P:P,hasP:hasP,net:net,profit:profit,pass:hasP&&profit>=-0.005,
-    eff:hpp>0?(net-mat-wear-design)/hpp:0,handsZero:hands<=0};
+    eff:hpp>0?(net-mat-wear-design)/hpp:0,handsZero:hands<=0,ov:ov,ovCapped:ovCapped,laserPer:laserPer};
   if(hasP&&profit<-0.005&&rate>0){
     var maxH=(net-mat-wear-design)/rate;
     out.hint=maxH<=0?'Wood and machine reserve alone use up this price.':
@@ -409,6 +419,8 @@ function resHtml(key,x){
   }
   var n=[];
   if(x.handsZero) n.push('<li class="w">No hands-on time is entered, so your time counts as 0 for setup, loading, assembly and packing.</li>');
+  if(x.ov>0.005) n.push('<li>Overlap saves '+x.ov.toFixed(1)+' min per piece, because that work happens while the laser runs.</li>');
+  if(x.ovCapped) n.push('<li class="w">Your overlap was capped at the laser time per piece ('+x.laserPer.toFixed(1)+' min).</li>');
   if(x.hint) n.push('<li class="w">'+x.hint+'</li>');
   if(x.beQty) n.push('<li>Smallest order that clears your rate at this price: '+x.beQty+' pieces</li>');
   n.push('<li>'+x.q+' piece'+(x.q===1?'':'s')+' · '+(x.type==='single'&&!(nn(((cur.ch||{}).single||{}).sheets)>0)?'about '+x.sheets.toFixed(2)+' of a sheet':Math.round(x.sheets*100)/100+' sheet'+(x.sheets===1?'':'s'))+' · '+hm(x.hrs)+' of your time</li>');
@@ -465,7 +477,10 @@ function renderSaved(){
   }).join('');
 }
 
-function refresh(){updateParsed();renderDerived();renderChannels()}
+function syncOv(){
+  ['finish','assembly','pack'].forEach(function(k){var w=el('ovw-'+k);if(w) w.hidden=!cur[k+'On']});
+}
+function refresh(){syncOv();updateParsed();renderDerived();renderChannels()}
 function renderAll(){writeSettings();writeForm();renderSaved();refresh()}
 
 /* ---------- events ---------- */
