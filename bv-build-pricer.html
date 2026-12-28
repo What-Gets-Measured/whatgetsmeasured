@@ -2,10 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>html{color-scheme:light}body{margin:0}</style>
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BV Build Pricer</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;700&display=swap">
 <style>
 /* Layout: saved products, shared settings, one product with one run of it, then four channel cards that each answer whether the price clears the hourly rate. */
@@ -88,16 +86,12 @@ ul.notes li.w{color:var(--warn)}
 .split tr.bad td{color:var(--bad);font-weight:700}
 .deposit{margin-top:10px;border:1px solid var(--accent);border-radius:6px;padding:8px 12px;font-size:14px}.deposit b{font-family:inherit}
 .reserve{margin-top:10px;border:1px dashed var(--accent);border-radius:6px;padding:8px 12px;font-size:13px}
-.tcell{display:flex;flex-direction:column;gap:6px;min-width:0}
-label.ovchk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:13px}
-label.ovchk input{width:auto}
 .derived{font-family:var(--mono);font-size:13px;color:var(--accent);margin:12px 0 0;min-height:18px}
 #msg,#where{font-size:13px;color:var(--muted)}
 #where{margin:10px 0 0}
 </style>
 </head>
 <body>
-
 <div class="wrap">
   <h1>BV Build Pricer</h1>
   <p class="sub">Your hourly rate is paid as a cost. A price clears when it covers wood, machine reserve, your time and design. Whatever is left above that is profit.</p>
@@ -118,7 +112,8 @@ label.ovchk input{width:auto}
   <section class="panel">
     <h2>Shared settings</h2>
     <div class="grid">
-      <label>Labor rate ($ per hour)<input id="s-rate" data-s="rate" type="text" inputmode="decimal" step="1" min="0"></label>
+      <label>Laser time rate ($ per hour)<input id="s-rate" data-s="rate" type="text" inputmode="decimal" step="1" min="0"></label>
+      <label>Hands-on rate ($ per hour): setup, loading, glue, assembly, finishing, packing, design<input id="s-handsRate" data-s="handsRate" type="text" inputmode="decimal" step="1" min="0"></label>
       <label>Machine reserve (% of machine-time cost)<input id="s-reserve" data-s="reserve" type="text" inputmode="decimal" step="1" min="0"></label>
       <label>Card fee (%)<input id="s-cardFee" data-s="cardFee" type="text" inputmode="decimal" step="0.5" min="0"></label>
       <label>Time you are tied to the machine (%)<input id="s-attended" data-s="attended" type="text" inputmode="decimal" step="5" min="0" max="100"></label>
@@ -155,11 +150,18 @@ label.ovchk input{width:auto}
       <label>Laser time for the whole run<input id="k-laser" data-k="laser" type="text" data-t="1" placeholder="1:02:49"><span class="pm"></span></label>
       <label>Load and unload, per sheet<input id="k-load" data-k="load" type="text" data-t="1" placeholder="1:30"><span class="pm"></span></label>
       <label>Setup, once per order<input id="k-setup" data-k="setup" type="text" data-t="1" placeholder="5"><span class="pm"></span></label>
-      <div class="tcell"><label>Finishing, per piece (optional)<input id="k-finish" data-k="finish" type="text" data-t="1"><span class="pm"></span></label><label class="ovchk"><input type="checkbox" id="k-finishOn" data-k="finishOn"> Done while the laser runs</label><label id="ovw-finish" hidden>Minutes done during the run, per piece<input id="k-finishOv" data-k="finishOv" type="text" data-t="1"><span class="pm"></span></label></div>
-      <div class="tcell"><label>Assembly, per piece<input id="k-assembly" data-k="assembly" type="text" data-t="1"><span class="pm"></span></label><label class="ovchk"><input type="checkbox" id="k-assemblyOn" data-k="assemblyOn"> Done while the laser runs</label><label id="ovw-assembly" hidden>Minutes done during the run, per piece<input id="k-assemblyOv" data-k="assemblyOv" type="text" data-t="1"><span class="pm"></span></label></div>
-      <div class="tcell"><label>Packing, per piece<input id="k-pack" data-k="pack" type="text" data-t="1"><span class="pm"></span></label><label class="ovchk"><input type="checkbox" id="k-packOn" data-k="packOn"> Done while the laser runs</label><label id="ovw-pack" hidden>Minutes done during the run, per piece<input id="k-packOv" data-k="packOv" type="text" data-t="1"><span class="pm"></span></label></div>
+      <label>Finishing, per piece (optional)<input id="k-finish" data-k="finish" type="text" data-t="1"><span class="pm"></span></label>
+      <label>Assembly, per piece<input id="k-assembly" data-k="assembly" type="text" data-t="1"><span class="pm"></span></label>
+      <label>Packing, per piece<input id="k-pack" data-k="pack" type="text" data-t="1"><span class="pm"></span></label>
     </div>
     <div class="derived" id="derived"></div>
+    <h3>Color, per sheet (leave blank if this product is not color)</h3>
+    <p class="hint">These are charged on every sheet the order uses, then shared across the pieces on it. Glue coating time is billed at your hourly rate. Drying and wait time is not billed.</p>
+    <div class="grid">
+      <label>Ink cost, per sheet ($)<input id="k-inkSheet" data-k="inkSheet" type="text" inputmode="decimal" step="0.05" min="0"></label>
+      <label>Glue cost, per sheet ($)<input id="k-glueSheet" data-k="glueSheet" type="text" inputmode="decimal" step="0.05" min="0"></label>
+      <label>Glue coating time, per sheet<input id="k-glueTime" data-k="glueTime" type="text" data-t="1" placeholder="3"><span class="pm"></span></label>
+    </div>
     <details style="margin-top:14px">
       <summary>Optional: remakes and design time</summary>
       <div class="grid">
@@ -217,18 +219,17 @@ function pt(v){
 }
 function cleanNum(v){v=String(v==null?'':v).replace(/[$\s]/g,'');if(/^\d*,\d{1,2}$/.test(v)) v=v.replace(',','.'); else v=v.replace(/,/g,'');return v}
 function nn(v){var n=parseFloat(cleanNum(v));return isFinite(n)?n:0}
-function defSettings(){return {rate:'50',reserve:'10',cardFee:'3',attended:'100',deposit:'50',customMaterials:[]}}
+function defSettings(){return {rate:'30',handsRate:'25',reserve:'10',cardFee:'3',attended:'100',deposit:'50',customMaterials:[]}}
 function blankCh(){return {price:'',card:false,sheets:'',qty:'',extraSetup:''}}
 function blankProduct(){
   return {name:'',designId:'',material:'',matCustom:'',size:'',price:'',extras:'',
     sheetsUsed:'',pieces:'',laser:'',load:'',setup:'',finish:'',assembly:'',pack:'',
-    finishOn:false,finishOv:'',assemblyOn:false,assemblyOv:'',packOn:false,packOv:'',
-    defect:'',designHrs:'',lifetime:'',
+    defect:'',designHrs:'',lifetime:'',inkSheet:'',glueSheet:'',glueTime:'',
     ch:{single:blankCh(),bulk:blankCh(),fundraiser:blankCh(),wholesale:blankCh()}};
 }
 function compute(s,p,key){
   var c=(p.ch&&p.ch[key])||blankCh(), miss=[];
-  var rate=nn(s.rate), att=nn(s.attended)/100, wp=nn(s.reserve)/100, d=nn(p.defect)/100;
+  var rate=nn(s.rate), hr=nn(s.handsRate), att=nn(s.attended)/100, wp=nn(s.reserve)/100, d=nn(p.defect)/100;
   var price=nn(p.price), extras=nn(p.extras), SU=nn(p.sheetsUsed), PM=nn(p.pieces), T=pt(p.laser);
   if(!(price>0)) miss.push({k:'price',l:'Price per sheet'});
   if(!(SU>0)) miss.push({k:'sheetsUsed',l:'Sheets used in the run'});
@@ -250,29 +251,23 @@ function compute(s,p,key){
     q=Qin; var sf=q*SU/PM; sb=Math.ceil(sf-1e-9); lm=sf*T/SU; loads=sb; setup=pt(p.setup);
   }
   var perPiece=pt(p.finish)+pt(p.assembly)+pt(p.pack);
-  /* Overlap: minutes of a line done while the laser runs are already paid by the machine clock, so they are not billed twice. */
-  var ovRaw=0;
-  [['finish','finishOn','finishOv'],['assembly','assemblyOn','assemblyOv'],['pack','packOn','packOv']].forEach(function(L){
-    if(p[L[1]]) ovRaw+=Math.min(Math.max(pt(p[L[2]]),0),pt(p[L[0]]));
-  });
-  var laserPer=T/PM, ov=Math.min(ovRaw,laserPer), ovCapped=ovRaw>laserPer+1e-9;
-  var hands=setup+loads*pt(p.load)+q*(perPiece-ov);
+  var hands=setup+loads*pt(p.load)+sb*pt(p.glueTime)+q*perPiece;
   var mh=lm/60, f=1+d;
-  var matT=(sb*price+q*extras)*f, wearT=wp*mh*rate*att*f, hrsT=(mh*att+hands/60)*f;
-  var design=(nn(p.designHrs)>0&&nn(p.lifetime)>0)?nn(p.designHrs)*rate/nn(p.lifetime):0;
-  var mat=matT/q, wear=wearT/q, labor=hrsT*rate/q, hpp=hrsT/q, cost=mat+wear+labor+design;
+  var matT=(sb*price+q*extras)*f, colorT=sb*(nn(p.inkSheet)+nn(p.glueSheet))*f, wearT=wp*mh*rate*att*f, hrsT=(mh*att+hands/60)*f, laborT=(mh*att*rate+hands/60*hr)*f;
+  var design=(nn(p.designHrs)>0&&nn(p.lifetime)>0)?nn(p.designHrs)*hr/nn(p.lifetime):0;
+  var mat=matT/q, color=colorT/q, wear=wearT/q, labor=laborT/q, hpp=hrsT/q, cost=mat+color+wear+labor+design;
   var fee=c.card?nn(s.cardFee)/100:0; if(fee>=0.99) fee=0.99;
   var P=nn(c.price), hasP=P>0, net=P*(1-fee), profit=net-cost;
-  var out={ok:true,type:type,q:q,sheets:sb,mat:mat,wear:wear,labor:labor,design:design,cost:cost,hpp:hpp,hrs:hrsT,
+  var out={ok:true,type:type,q:q,sheets:sb,mat:mat,color:color,wear:wear,labor:labor,design:design,cost:cost,hpp:hpp,hrs:hrsT,
     fee:fee,be:cost/(1-fee),P:P,hasP:hasP,net:net,profit:profit,pass:hasP&&profit>=-0.005,
-    eff:hpp>0?(net-mat-wear-design)/hpp:0,handsZero:hands<=0,ov:ov,ovCapped:ovCapped,laserPer:laserPer};
-  if(hasP&&profit<-0.005&&rate>0){
-    var maxH=(net-mat-wear-design)/rate;
-    out.hint=maxH<=0?'Wood and machine reserve alone use up this price.':
+    eff:hpp>0?(net-mat-color-wear-design)/hpp:0,handsZero:hands<=0};
+  if(hasP&&profit<-0.005&&(rate>0||hr>0)){
+    var maxH=(net-mat-color-wear-design)/(hpp>0?labor/hpp:rate);
+    out.hint=maxH<=0?'Materials and machine reserve alone use up this price.':
       'To clear it at this price, your time must drop from '+(hpp*60).toFixed(1)+' to '+(maxH*60).toFixed(1)+' minutes per piece.';
   }
   if(type!=='single'&&hasP){
-    var fixed=(setup/60)*f*rate, variable=cost-fixed/q;
+    var fixed=(setup/60)*f*hr, variable=cost-fixed/q;
     if(net>variable&&fixed>0) out.beQty=Math.ceil(fixed/(net-variable));
   }
   return out;
@@ -399,17 +394,17 @@ function row(l,v){return '<tr><td>'+l+'</td><td>'+v+'</td></tr>'}
 function resHtml(key,x){
   var rate=settings.rate||'0';
   if(!x.ok) return '<div class="check need">Still needed: '+x.miss.map(function(m){return esc(m.l)}).join(', ')+'.</div>';
-  var h='<table>'+row('Wood and extras',$(x.mat))+row('Machine reserve',$(x.wear))+
+  var h='<table>'+row('Wood and extras',$(x.mat))+(x.color>0.0005?row('Color ink and glue',$(x.color)):'')+row('Machine reserve',$(x.wear))+
     row('Your labor ('+(x.hpp*60).toFixed(1)+' min)',$(x.labor))+(x.design>0.0005?row('Design share',$(x.design)):'')+
     '<tr class="total"><td>Cost per piece</td><td>'+$(x.cost)+'</td></tr></table>';
   h+='<div class="be"><small>Break-even price'+(x.fee>0?' after the '+(x.fee*100).toFixed(1).replace(/\.0$/,'')+'% card fee':'')+'</small><b>'+$(x.be)+'</b></div>';
   if(!x.hasP){
-    h+='<div class="check none">Enter your price to see profit above $'+esc(rate)+' per hour.</div>';
+    h+='<div class="check none">Enter your price to see profit above your hourly rates.</div>';
   } else {
-    h+='<div class="check '+(x.pass?'pass':'fail')+'">'+(x.pass?'Clears $'+esc(rate)+' per hour':'Below $'+esc(rate)+' per hour')+
+    h+='<div class="check '+(x.pass?'pass':'fail')+'">'+(x.pass?'Clears your hourly rates':'Below your hourly rates')+
       '<span class="num">'+$(x.profit)+' per piece</span><span class="note">'+$(x.profit*x.q)+' on '+x.q+' piece'+(x.q===1?'':'s')+'</span></div>';
     var q=x.q, feeD=x.P*x.fee;
-    var lines=[['Your pay',x.labor,1],['Design time',x.design,0],['Wood and extras',x.mat,1],['Machine reserve',x.wear,0],['Card fee',feeD,0]];
+    var lines=[['Your pay',x.labor,1],['Design time',x.design,0],['Wood and extras',x.mat,1],['Color ink and glue',x.color,0],['Machine reserve',x.wear,0],['Card fee',feeD,0]];
     h+='<h3>Where the money goes</h3><table class="split"><tr><th></th><th>Per piece</th><th>Order of '+q+'</th></tr>';
     lines.forEach(function(L){if(L[2]||L[1]>0.0005) h+='<tr><td>'+L[0]+'</td><td>'+$(L[1])+'</td><td>'+$(L[1]*q)+'</td></tr>'});
     h+='<tr class="'+(x.pass?'good':'bad')+'"><td>'+(x.pass?'Profit left over':'Shortfall')+'</td><td>'+$(x.profit)+'</td><td>'+$(x.profit*q)+'</td></tr>'+
@@ -419,8 +414,6 @@ function resHtml(key,x){
   }
   var n=[];
   if(x.handsZero) n.push('<li class="w">No hands-on time is entered, so your time counts as 0 for setup, loading, assembly and packing.</li>');
-  if(x.ov>0.005) n.push('<li>Overlap saves '+x.ov.toFixed(1)+' min per piece, because that work happens while the laser runs.</li>');
-  if(x.ovCapped) n.push('<li class="w">Your overlap was capped at the laser time per piece ('+x.laserPer.toFixed(1)+' min).</li>');
   if(x.hint) n.push('<li class="w">'+x.hint+'</li>');
   if(x.beQty) n.push('<li>Smallest order that clears your rate at this price: '+x.beQty+' pieces</li>');
   n.push('<li>'+x.q+' piece'+(x.q===1?'':'s')+' · '+(x.type==='single'&&!(nn(((cur.ch||{}).single||{}).sheets)>0)?'about '+x.sheets.toFixed(2)+' of a sheet':Math.round(x.sheets*100)/100+' sheet'+(x.sheets===1?'':'s'))+' · '+hm(x.hrs)+' of your time</li>');
@@ -477,10 +470,7 @@ function renderSaved(){
   }).join('');
 }
 
-function syncOv(){
-  ['finish','assembly','pack'].forEach(function(k){var w=el('ovw-'+k);if(w) w.hidden=!cur[k+'On']});
-}
-function refresh(){syncOv();updateParsed();renderDerived();renderChannels()}
+function refresh(){updateParsed();renderDerived();renderChannels()}
 function renderAll(){writeSettings();writeForm();renderSaved();refresh()}
 
 /* ---------- events ---------- */
@@ -568,5 +558,5 @@ where();
 connectDb();
 })();
 </script>
-</body>
-</html>
+
+</body></html>
