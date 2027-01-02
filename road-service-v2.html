@@ -187,6 +187,11 @@
   .receipt-modal-title{font-weight:700; font-size:14px; margin-bottom:10px; color:var(--blue);}
   .receipt-modal-body{overflow:auto; text-align:center; font-size:13px; color:var(--muted); min-height:60px;}
   .receipt-modal-body img{max-width:100%; border-radius:6px;}
+  .exp-img-row{display:flex; align-items:center; gap:10px; padding:6px 0; border-bottom:1px solid var(--border); font-size:13px;}
+  .exp-img-row span{flex:1;}
+  .exp-img-row img{width:48px; height:48px; object-fit:cover; border-radius:6px;}
+  .exp-view-slot{margin-bottom:12px; font-size:13px; color:var(--muted);}
+  .exp-view-slot img{max-width:100%; border-radius:6px; display:block; margin:0 auto;}
   .receipt-btns{display:flex; gap:8px;}
   .receipt-btns button{flex:1; padding:9px 0; font-size:13px;}
   .delete-btn{font-size:11px; color:var(--danger); font-weight:600; background:none; border:none; cursor:pointer; padding:0; margin-left:8px; flex-shrink:0;}
@@ -529,6 +534,7 @@
     </div>
 
     <input type="file" accept="image/*" id="toolReceiptLater" class="hidden" onchange="onLaterReceiptPicked(this)">
+    <input type="file" accept="image/*" multiple id="expImgLater" class="hidden" onchange="onExpImgLaterPicked(this)">
     <div id="toolList"></div>
     <div id="toolEmptyState" class="empty hidden">
       <p>No tool purchases logged yet.</p>
@@ -538,6 +544,11 @@
   <!-- EXPENSES VIEW -->
   <div id="view-expenses" class="hidden">
     <div id="expSyncStatusBar" class="hidden" style="font-size:11.5px; padding:6px 10px; border-radius:8px; margin-bottom:10px;"></div>
+    <div class="receipt-btns" style="margin-bottom:12px;">
+      <button type="button" class="btn-secondary" id="expPaneLogBtn" onclick="setExpPane('log')" style="font-weight:700;">Log expenses</button>
+      <button type="button" class="btn-secondary" id="expPaneRecBtn" onclick="setExpPane('receipts')">Receipts</button>
+    </div>
+    <div id="expLogPane">
     <div class="card">
       <div class="section-label" id="expFormTitle">Log an Expense</div>
       <label class="field">
@@ -559,7 +570,19 @@
         <span class="field-label">Notes (optional)</span>
         <input id="expNotes" placeholder="e.g. October premium">
       </label>
+      <div class="field">
+        <span class="field-label">Photos (optional — receipts, parts, anything)</span>
+        <div id="expImgStatus" style="font-size:12.5px; color:var(--muted); margin-bottom:8px;">No photos yet — add as many as you need now, or later from the list.</div>
+        <div id="expImgTiles"></div>
+        <input type="file" accept="image/*" capture="environment" id="expImgCamera" class="hidden" onchange="onExpImgPicked(this)">
+        <input type="file" accept="image/*" multiple id="expImgGallery" class="hidden" onchange="onExpImgPicked(this)">
+        <div class="receipt-btns">
+          <button type="button" class="btn-secondary" onclick="document.getElementById('expImgCamera').click()">📷 Take photo</button>
+          <button type="button" class="btn-secondary" onclick="document.getElementById('expImgGallery').click()">🖼 Choose photos</button>
+        </div>
+      </div>
       <div class="miles-hint hidden" id="expFuelHint">Fill-ups of your own vehicle replace the mileage-based fuel estimate for that month in the Summary, so fuel is never counted twice.</div>
+      <div class="miles-hint hidden" id="expGasHint">Receipt record only. The Summary still takes gas cost from your jobs, so nothing is counted twice. Match this receipt to its ticket from the ticket's Gas line.</div>
       <div class="error-msg hidden" id="expErrorMsg"></div>
       <button class="btn-primary" id="expSaveBtn" onclick="saveExpense()">Save Expense</button>
       <button class="btn-secondary hidden" id="expCancelEditBtn" style="margin-top:8px;" onclick="resetExpenseForm()">Cancel Edit</button>
@@ -567,6 +590,24 @@
     <div id="expTotals" class="miles-hint" style="margin:0 2px 10px;"></div>
     <div id="expList"></div>
     <div id="expEmptyState" class="empty hidden"><p>No expenses logged yet.</p></div>
+    </div>
+
+    <div id="expReceiptsPane" class="hidden">
+      <div class="card">
+        <div class="section-label">Receipts</div>
+        <div style="display:flex; gap:8px;">
+          <label class="field" style="flex:1; margin-bottom:8px;"><span class="field-label">Year</span><select id="rcYear" onchange="renderReceipts()"></select></label>
+          <label class="field" style="flex:1; margin-bottom:8px;"><span class="field-label">Month</span><select id="rcMonth" onchange="renderReceipts()"></select></label>
+        </div>
+        <label class="field" style="margin-bottom:8px;"><span class="field-label">Category</span><select id="rcCat" onchange="renderReceipts()"></select></label>
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:10px;"><input type="checkbox" id="rcOnlyPhotos" checked onchange="renderReceipts()" style="width:auto; flex:none; margin:0;"> Only show ones with photos</label>
+        <div id="rcSummary" style="font-size:13px; font-weight:600; margin-bottom:4px;"></div>
+        <div id="rcPendingNote" class="receipt-note hidden" style="margin-bottom:8px;"></div>
+        <button type="button" class="btn-secondary" onclick="downloadReceiptsCsv()">⬇ Download this list (spreadsheet)</button>
+      </div>
+      <div id="rcList"></div>
+      <div id="rcEmpty" class="empty hidden"><p>No receipts match these filters.</p></div>
+    </div>
   </div>
 
   <!-- MAINTENANCE VIEW -->
@@ -1793,6 +1834,7 @@
 
     setView('log'); // instant — local data is already saved, no need to wait on network
     showToast(wasEditing ? 'Ticket updated ✓' : 'Ticket saved ✓');
+    if(ticketHasGas(ticketData) && !linkedFuelReceipts(ticketData.id).length && unmatchedFuelReceipts().length) openFuelPicker(ticketData.id, true);
 
     // Try to sync in the background; doesn't block the person from moving on
     try {
@@ -2655,6 +2697,7 @@
               ${e.fuelCostEstimate != null ? `<span><span class="label">Est. fuel</span> ${fmtMoney(e.fuelCostEstimate)}</span>` : ''}
             </div>` : ''}
             ${e.notes ? `<div style="font-size:12.5px; color:var(--muted); font-style:italic; margin-top:6px;">${escapeHtml(e.notes)}</div>` : ''}
+            ${fuelReceiptRowHtml(e)}
             <div class="ticket-bottom">
               <div class="ticket-customer">${customerLine}</div>
               <div style="display:flex; gap:14px; flex-shrink:0;">
@@ -2681,7 +2724,8 @@
   let editingExpId = null, editingMaintId = null, editingEquipId = null, editingInvId = null;
   const recSyncLocks = new Set();
 
-  const EXPENSE_CATEGORIES = ['Car Insurance','Phone / Data Plan','Own vehicle fuel (fill-up)','Business Insurance','Permits & Licensing','Supplies','Marketing','Other'];
+  const EXPENSE_CATEGORIES = ['Car Insurance','Phone / Data Plan','Own vehicle fuel (fill-up)','Fuel for Delivery','Truck Maintenance','Truck Parts','Business Insurance','Permits & Licensing','Supplies','Marketing','Other'];
+  const DELIVERY_FUEL_CATEGORY = 'Fuel for Delivery';
   const FUEL_CATEGORY = 'Own vehicle fuel (fill-up)';
   const LEGACY_FUEL_CATEGORY = 'Fuel (fill-up)'; // the old name — records already saved under it are treated as the new one
   function normRecord(r){ if(r && r.category === LEGACY_FUEL_CATEGORY) r.category = FUEL_CATEGORY; return r; }
@@ -2717,8 +2761,9 @@
   function myRecords(type){
     return records.filter(r => r.type === type && (currentUser === 'Master' || r.owner === currentUser));
   }
-  function recordNeedsSync(r){ return r.submitted === false; }
-  function serverRecord(r){ const c = Object.assign({}, r); delete c.submitted; return c; }
+  function recHasImgWork(r){ return !!((r.imgPending && r.imgPending.length) || (r.imgTrash && r.imgTrash.length)); }
+  function recordNeedsSync(r){ return r.submitted === false || recHasImgWork(r); }
+  function serverRecord(r){ const c = Object.assign({}, r); delete c.submitted; delete c.imgPending; delete c.imgTrash; return c; }
 
   function newRecord(type, fields){
     return Object.assign({
@@ -2740,6 +2785,7 @@
         if(cur.updatedAt === rec.updatedAt){ cur.submitted = true; saveRecordsLocal(); }
         else if(retry !== false) again = true; // edited while syncing — send the newer version once more
       }
+      if(!again) await syncRecordImages(rec.id); // the record goes first; a photo problem can never hold up the money numbers
     } catch(err){ /* offline or Sheet unreachable — stays pending */ }
     finally { recSyncLocks.delete(rec.id); }
     if(again){
@@ -2761,7 +2807,11 @@
   }
 
   function removeRecord(id){
-    const wasSynced = records.some(r => r.id === id && r.submitted) || recSyncLocks.has(id);
+    const gone = records.find(r => r.id === id);
+    if(gone) (gone.imgPending || []).forEach(p => { receiptDB.del(p.key); });
+    // Always tell the Sheet (deleting something it never had is harmless): an expense that was edited
+    // but not yet re-sent still has a row — and photos — waiting there.
+    const wasSynced = true;
     records = records.filter(r => r.id !== id);
     saveRecordsLocal();
     if(wasSynced){
@@ -2780,7 +2830,7 @@
     sheetRecs.forEach(r => {
       if(!r || !r.id || pendingDeletes.has(r.id)) return;
       const local = byId[r.id];
-      if(local && local.submitted === false) return; // unsynced local edit wins over stale Sheet data
+      if(local && (local.submitted === false || recHasImgWork(local))) return; // unsynced local edit (or photos still uploading) wins over stale Sheet data
       r.submitted = true;
       byId[r.id] = normRecord(r);
     });
@@ -2806,6 +2856,7 @@
   }
   function expCategoryChanged(){
     document.getElementById('expFuelHint').classList.toggle('hidden', document.getElementById('expCategory').value !== FUEL_CATEGORY);
+    document.getElementById('expGasHint').classList.toggle('hidden', document.getElementById('expCategory').value !== DELIVERY_FUEL_CATEGORY);
   }
   function resetExpenseForm(){
     editingExpId = null;
@@ -2814,6 +2865,8 @@
     document.getElementById('expCategory').value = '';
     document.getElementById('expAmount').value = '';
     document.getElementById('expNotes').value = '';
+    stagedExpImages = []; stagedExpRemove = new Set();
+    refreshExpImgUI();
     document.getElementById('expFormTitle').textContent = 'Log an Expense';
     document.getElementById('expSaveBtn').textContent = 'Save Expense';
     document.getElementById('expCancelEditBtn').classList.add('hidden');
@@ -2835,6 +2888,8 @@
     const rec = existing
       ? Object.assign({}, existing, fields, { updatedAt: new Date().toISOString(), submitted: false })
       : newRecord('expense', fields);
+    if(category !== DELIVERY_FUEL_CATEGORY) delete rec.ticketId; // a ticket match only makes sense for fuel receipts
+    if(stagedExpImages.length || stagedExpRemove.size) await applyExpImageChanges(rec);
     resetExpenseForm();
     commitRecordLocal(rec);
     renderExpenseList();
@@ -2851,6 +2906,8 @@
     document.getElementById('expCategory').value = r.category || '';
     document.getElementById('expAmount').value = r.amount != null ? r.amount : '';
     document.getElementById('expNotes').value = r.notes || '';
+    stagedExpImages = []; stagedExpRemove = new Set();
+    refreshExpImgUI();
     document.getElementById('expFormTitle').textContent = 'Edit Expense';
     document.getElementById('expSaveBtn').textContent = 'Update Expense';
     document.getElementById('expCancelEditBtn').classList.remove('hidden');
@@ -2867,14 +2924,18 @@
   }
   function renderExpenseList(){
     renderSyncStatusBar();
+    if(document.getElementById('expReceiptsPane') && !document.getElementById('expReceiptsPane').classList.contains('hidden')) renderReceipts();
     const list = document.getElementById('expList');
     const empty = document.getElementById('expEmptyState');
     const visible = myRecords('expense');
     const now = new Date();
-    const thisMonth = visible.filter(r => { const d = new Date(r.date); return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); })
+    const counted = visible.filter(r => r.category !== DELIVERY_FUEL_CATEGORY);
+    const thisMonth = counted.filter(r => { const d = new Date(r.date); return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); })
       .reduce((s, r) => s + (r.amount || 0), 0);
-    const all = visible.reduce((s, r) => s + (r.amount || 0), 0);
-    document.getElementById('expTotals').textContent = visible.length ? `This month: ${fmtMoney(thisMonth)} · All time: ${fmtMoney(all)}` : '';
+    const all = counted.reduce((s, r) => s + (r.amount || 0), 0);
+    const fuelReceipts = visible.length - counted.length;
+    document.getElementById('expTotals').textContent = visible.length
+      ? `This month: ${fmtMoney(thisMonth)} · All time: ${fmtMoney(all)}` + (fuelReceipts ? ` · ${fuelReceipts} fuel receipt${fuelReceipts === 1 ? '' : 's'} (record only)` : '') : '';
     if(!visible.length){ list.innerHTML = ''; empty.classList.remove('hidden'); return; }
     empty.classList.add('hidden');
     list.innerHTML = visible.map(r => `
@@ -2892,6 +2953,8 @@
             </div>
           </div>
           ${currentUser === 'Master' && r.owner ? `<div class="ticket-meta"><span><span class="label">Logged by</span> ${escapeHtml(r.owner)}</span></div>` : ''}
+          ${expTicketLineHtml(r)}
+          ${expImgRowHtml(r)}
           <div class="ticket-bottom">
             <div class="ticket-customer"></div>
             <div style="display:flex; gap:14px; flex-shrink:0;">
@@ -2901,6 +2964,429 @@
           </div>
         </div>
       </div></div>`).join('');
+  }
+
+  // ── Receipts screen: every receipt photo in one place, by year / month / category ──
+  const TOOL_RECEIPT_CATEGORY = 'Tool purchase';
+  const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+  function setExpPane(which){
+    const rec = which === 'receipts';
+    document.getElementById('expLogPane').classList.toggle('hidden', rec);
+    document.getElementById('expReceiptsPane').classList.toggle('hidden', !rec);
+    document.getElementById('expPaneLogBtn').style.fontWeight = rec ? '' : '700';
+    document.getElementById('expPaneRecBtn').style.fontWeight = rec ? '700' : '';
+    if(rec) renderReceipts();
+  }
+
+  function receiptItems(){
+    const out = [];
+    myRecords('expense').forEach(r => {
+      const tk = r.ticketId ? entries.find(e => e.id === r.ticketId) : null;
+      out.push({ kind: 'exp', id: r.id, date: r.date, cat: r.category || 'Expense', label: r.notes || '', amount: r.amount || 0,
+        photos: expImgCount(r), pending: (r.imgPending || []).length, owner: r.owner || '', ticket: tk ? ticketShortLabel(tk) : '' });
+    });
+    myTools().forEach(t => {
+      const has = !!(t.receipt && t.receipt.fileId) || !!t.receiptPending;
+      out.push({ kind: 'tool', id: t.id, date: t.date, cat: TOOL_RECEIPT_CATEGORY, label: t.item || '', amount: t.cost || 0,
+        photos: has ? 1 : 0, pending: t.receiptPending ? 1 : 0, owner: t.boughtBy || '', ticket: '' });
+    });
+    out.sort((a, b) => new Date(b.date) - new Date(a.date));
+    return out;
+  }
+
+  function filteredReceiptItems(){
+    const y = document.getElementById('rcYear').value;
+    const m = document.getElementById('rcMonth').value;
+    const c = document.getElementById('rcCat').value;
+    const only = document.getElementById('rcOnlyPhotos').checked;
+    return receiptItems().filter(it => {
+      const d = new Date(it.date);
+      if(isNaN(d)) return false;
+      if(y && String(d.getFullYear()) !== y) return false;
+      if(m !== '' && String(d.getMonth()) !== m) return false;
+      if(c && it.cat !== c) return false;
+      if(only && !it.photos) return false;
+      return true;
+    });
+  }
+
+  function fillSelect(id, options, keep){
+    const sel = document.getElementById(id);
+    sel.innerHTML = options.map(o => `<option value="${escapeHtml(o.v)}">${escapeHtml(o.t)}</option>`).join('');
+    if(keep != null && options.some(o => o.v === keep)) sel.value = keep;
+  }
+
+  function renderReceipts(){
+    if(!document.getElementById('rcYear')) return;
+    const all = receiptItems();
+    const thisYear = String(new Date().getFullYear());
+    const years = Array.from(new Set(all.map(it => { const d = new Date(it.date); return isNaN(d) ? null : String(d.getFullYear()); }).concat([thisYear])))
+      .filter(Boolean).sort().reverse();
+    const prevY = document.getElementById('rcYear').options.length ? document.getElementById('rcYear').value : thisYear;
+    fillSelect('rcYear', [{ v: '', t: 'All years' }].concat(years.map(y => ({ v: y, t: y }))), prevY);
+    if(!document.getElementById('rcMonth').options.length) fillSelect('rcMonth', [{ v: '', t: 'All months' }].concat(MONTH_NAMES.map((n, i) => ({ v: String(i), t: n }))), '');
+    const prevC = document.getElementById('rcCat').options.length ? document.getElementById('rcCat').value : '';
+    fillSelect('rcCat', [{ v: '', t: 'All categories' }].concat(EXPENSE_CATEGORIES.concat([TOOL_RECEIPT_CATEGORY]).map(c => ({ v: c, t: c }))), prevC);
+
+    const rows = filteredReceiptItems();
+    const total = rows.reduce((s, it) => s + it.amount, 0);
+    const photos = rows.reduce((s, it) => s + it.photos, 0);
+    document.getElementById('rcSummary').textContent = `${rows.length} receipt${rows.length === 1 ? '' : 's'} · ${photos} photo${photos === 1 ? '' : 's'} · ${fmtMoney(total)}`;
+    const waiting = all.reduce((s, it) => s + it.pending, 0);
+    const note = document.getElementById('rcPendingNote');
+    note.textContent = waiting ? `${waiting} photo${waiting === 1 ? ' is' : 's are'} still only on this phone. They upload when there's signal, and only then show up on other devices.` : '';
+    note.classList.toggle('hidden', !waiting);
+
+    document.getElementById('rcEmpty').classList.toggle('hidden', rows.length > 0);
+    document.getElementById('rcList').innerHTML = rows.map(it => `
+      <div class="ticket"><div class="ticket-inner">
+        <div class="ticket-bar" style="background:var(--blue-light);"></div>
+        <div class="ticket-body">
+          <div class="ticket-top">
+            <div>
+              <div class="ticket-vehicle">${escapeHtml(it.cat)}${it.label ? ' — ' + escapeHtml(it.label) : ''}</div>
+              <div class="ticket-provider">${it.ticket ? 'Ticket: ' + escapeHtml(it.ticket) : ''}${currentUser === 'Master' && it.owner ? (it.ticket ? ' · ' : '') + escapeHtml(it.owner) : ''}</div>
+            </div>
+            <div>
+              <div class="ticket-price">${fmtMoney(it.amount)}</div>
+              <div class="ticket-date">${fmtDate(it.date)}</div>
+            </div>
+          </div>
+          <div class="receipt-row">
+            ${it.photos ? `<button class="delete-btn" style="color:var(--blue-light);" onclick="${it.kind === 'tool' ? `viewReceipt('${it.id}')` : `viewExpImages('${it.id}')`}">📎 ${it.photos} photo${it.photos === 1 ? '' : 's'}</button>` : '<span class="receipt-note">No photo</span>'}
+            ${it.pending ? '<span class="receipt-note">uploading when there\'s signal</span>' : ''}
+          </div>
+        </div>
+      </div></div>`).join('');
+  }
+
+  function downloadReceiptsCsv(){
+    const rows = filteredReceiptItems();
+    const headers = ['Date','Type','Category','Description','Amount','Photos','Ticket','Logged by'];
+    const lines = rows.map(it => {
+      const d = new Date(it.date);
+      return [isNaN(d) ? '' : d.toISOString().slice(0, 10), it.kind === 'tool' ? 'Tool purchase' : 'Expense', it.cat, it.label,
+        (it.amount || 0).toFixed(2), it.photos, it.ticket, it.owner];
+    });
+    const csv = [headers, ...lines].map(r => r.map(csvEscape).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const y = document.getElementById('rcYear').value || 'all-years';
+    a.href = url;
+    a.download = 'road-service-receipts-' + y + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  // ── Fuel receipts matched to tickets ──
+  // The link is stored once, on the expense (ticketId). The ticket card and the expense card both read it.
+  function ticketHasGas(e){ return !!(e && (e.services || []).some(sv => sv.service === 'Gas')); }
+  function linkedFuelReceipts(ticketId){
+    return myRecords('expense').filter(r => r.category === DELIVERY_FUEL_CATEGORY && r.ticketId === ticketId);
+  }
+  function unmatchedFuelReceipts(){
+    return myRecords('expense').filter(r => r.category === DELIVERY_FUEL_CATEGORY && !r.ticketId);
+  }
+  function ticketShortLabel(e){
+    const bits = [e.customer && e.customer.trim() ? e.customer.trim() : 'No customer name', e.vehicle || '', fmtDate(e.createdAt)].filter(Boolean);
+    return bits.join(' · ');
+  }
+  function expTicketLineHtml(r){
+    if(r.category !== DELIVERY_FUEL_CATEGORY) return '';
+    if(!r.ticketId) return `<div class="receipt-note" style="margin-top:6px;">Not matched to a ticket yet — do that from the ticket's Gas line. Record only, not in Summary totals.</div>`;
+    const t = entries.find(e => e.id === r.ticketId);
+    return `<div class="ticket-meta"><span><span class="label">Ticket</span> ${t ? escapeHtml(ticketShortLabel(t)) : 'not on this phone (deleted or another login)'}</span></div>
+      <div class="receipt-note">Record only — not in Summary totals.</div>`;
+  }
+  function fuelReceiptRowHtml(e){
+    if(!ticketHasGas(e)) return '';
+    const linked = linkedFuelReceipts(e.id);
+    const rows = linked.map(r => {
+      const n = expImgCount(r);
+      return `<div class="receipt-row"><span style="font-size:12.5px;">⛽ Fuel receipt ${fmtMoney(r.amount || 0)} · ${n} photo${n === 1 ? '' : 's'}</span>
+        ${n ? `<button class="delete-btn" style="color:var(--blue-light);" onclick="viewExpImages('${r.id}')">View</button>` : ''}
+        <button class="delete-btn" style="color:var(--muted);" onclick="unlinkFuelReceipt('${r.id}')">Unmatch</button></div>`;
+    }).join('');
+    return `${rows}<div class="receipt-row"><button class="delete-btn" style="color:var(--blue-light);" onclick="openFuelPicker('${e.id}', false)">⛽ ${linked.length ? 'Match another receipt' : 'Match fuel receipt'}</button></div>`;
+  }
+  function openFuelPicker(ticketId, prompted){
+    closeReceiptModal();
+    const t = entries.find(e => e.id === ticketId);
+    if(!t) return;
+    const cands = unmatchedFuelReceipts();
+    if(!cands.length){
+      showToast('No unmatched fuel receipts. Log one in Expenses (Fuel for Delivery) first.');
+      return;
+    }
+    const modal = document.createElement('div');
+    modal.id = 'receiptModal';
+    modal.className = 'receipt-modal';
+    modal.innerHTML = `<div class="receipt-modal-card">
+        <div class="receipt-modal-title">${prompted ? 'Match a fuel receipt?' : 'Match a fuel receipt'}</div>
+        <div style="font-size:12.5px; color:var(--muted); margin-bottom:8px;">For: ${escapeHtml(ticketShortLabel(t))}</div>
+        <div class="receipt-modal-body">
+          ${cands.map(r => {
+            const n = expImgCount(r);
+            return `<button type="button" class="btn-secondary" style="width:100%; text-align:left; margin-bottom:8px;" onclick="linkFuelReceipt('${r.id}','${ticketId}')">
+              ${escapeHtml(fmtDate(r.date))} · ${fmtMoney(r.amount || 0)} · ${n} photo${n === 1 ? '' : 's'}${r.notes ? ' · ' + escapeHtml(r.notes) : ''}${currentUser === 'Master' && r.owner ? ' · ' + escapeHtml(r.owner) : ''}</button>`;
+          }).join('')}
+        </div>
+        <button class="btn-secondary" style="margin-top:6px;" onclick="closeReceiptModal()">${prompted ? 'Skip for now' : 'Cancel'}</button>
+      </div>`;
+    modal.addEventListener('click', e => { if(e.target === modal) closeReceiptModal(); });
+    document.body.appendChild(modal);
+  }
+  async function linkFuelReceipt(expId, ticketId){
+    closeReceiptModal();
+    const rec = records.find(r => r.id === expId);
+    if(!rec) return;
+    rec.ticketId = ticketId;
+    rec.updatedAt = new Date().toISOString();
+    rec.submitted = false;
+    saveRecordsLocal();
+    renderLog(); renderExpenseList();
+    showToast('Receipt matched ✓');
+    await syncRecord(rec);
+  }
+  async function unlinkFuelReceipt(expId){
+    const rec = records.find(r => r.id === expId);
+    if(!rec) return;
+    delete rec.ticketId;
+    rec.updatedAt = new Date().toISOString();
+    rec.submitted = false;
+    saveRecordsLocal();
+    renderLog(); renderExpenseList();
+    await syncRecord(rec);
+  }
+
+  // ── Expense photos (several per expense) ──
+  // Each photo is shrunk on the phone, kept in IndexedDB until there is signal, then filed in the
+  // private Drive folder by the Sheet script. The expense only ever holds the Drive file IDs.
+  const EXP_IMG_MAX = 8;
+  let stagedExpImages = [];          // photos picked in the form but not saved yet (data URLs)
+  let stagedExpRemove = new Set();   // editing: photos already on the expense that get dropped when saved
+  let laterExpId = null;
+
+  function expImgCount(r){ return ((r && r.images) || []).length + ((r && r.imgPending) || []).length; }
+  function canEditExpImages(r){ return !!r && (currentUser === 'Master' || r.owner === currentUser); }
+
+  function expFormExisting(){ return editingExpId ? records.find(r => r.id === editingExpId) : null; }
+  function expFormKeptCount(){
+    const ex = expFormExisting();
+    let n = stagedExpImages.length;
+    if(ex){
+      n += (ex.images || []).filter(x => !stagedExpRemove.has(x.fileId)).length;
+      n += (ex.imgPending || []).filter(x => !stagedExpRemove.has(x.key)).length;
+    }
+    return n;
+  }
+
+  function refreshExpImgUI(){
+    const status = document.getElementById('expImgStatus');
+    const tiles = document.getElementById('expImgTiles');
+    if(!status) return;
+    const ex = expFormExisting();
+    let html = '';
+    let n = 0;
+    if(ex){
+      (ex.images || []).forEach(x => {
+        if(stagedExpRemove.has(x.fileId)) return;
+        n++;
+        html += `<div class="exp-img-row"><span>📎 Photo ${n} on file</span><button type="button" class="delete-btn" onclick="expImgRemoveExisting('${x.fileId}')">Remove</button></div>`;
+      });
+      (ex.imgPending || []).forEach(x => {
+        if(stagedExpRemove.has(x.key)) return;
+        n++;
+        html += `<div class="exp-img-row"><span>📎 Photo ${n} <span class="receipt-note">(uploads when there's signal)</span></span><button type="button" class="delete-btn" onclick="expImgRemoveExisting('${x.key}')">Remove</button></div>`;
+      });
+    }
+    stagedExpImages.forEach((d, i) => {
+      n++;
+      html += `<div class="exp-img-row"><img src="${d}" alt="Photo ${n}"><span>New photo</span><button type="button" class="delete-btn" onclick="expImgRemoveStaged(${i})">Remove</button></div>`;
+    });
+    tiles.innerHTML = html;
+    status.textContent = n ? `${n} photo${n === 1 ? '' : 's'} — ${n === 1 ? 'it saves' : 'they save'} with the expense. (Up to ${EXP_IMG_MAX}.)`
+                           : 'No photos yet — add as many as you need now, or later from the list.';
+  }
+  function expImgRemoveStaged(i){ stagedExpImages.splice(i, 1); refreshExpImgUI(); }
+  function expImgRemoveExisting(id){ stagedExpRemove.add(id); refreshExpImgUI(); }
+
+  async function onExpImgPicked(input){
+    const files = Array.from(input.files || []);
+    try { input.value = ''; } catch(e){}
+    if(!files.length) return;
+    const status = document.getElementById('expImgStatus');
+    const box = document.getElementById('expErrorMsg');
+    box.classList.add('hidden');
+    let skipped = 0, failed = '';
+    for(const f of files){
+      if(expFormKeptCount() >= EXP_IMG_MAX){ skipped++; continue; }
+      status.textContent = 'Preparing photo…';
+      try { stagedExpImages.push(await compressReceiptFile(f)); }
+      catch(err){ failed = err.message || 'Couldn\'t read that photo. Try again.'; }
+    }
+    if(skipped || failed){
+      box.textContent = failed || `Only ${EXP_IMG_MAX} photos per expense — ${skipped} not added.`;
+      box.classList.remove('hidden');
+    }
+    refreshExpImgUI();
+  }
+
+  // Applies the form's photo changes to the record being saved (a copy, not the stored object).
+  async function applyExpImageChanges(rec){
+    rec.images = (rec.images || []).slice();
+    rec.imgPending = (rec.imgPending || []).slice();
+    rec.imgTrash = (rec.imgTrash || []).slice();
+    for(const id of stagedExpRemove){
+      const fi = rec.images.findIndex(x => x.fileId === id);
+      if(fi !== -1){ rec.imgTrash.push(id); rec.images.splice(fi, 1); continue; }
+      const pi = rec.imgPending.findIndex(x => x.key === id);
+      if(pi !== -1){ await receiptDB.del(id); rec.imgPending.splice(pi, 1); }
+    }
+    let i = 0;
+    for(const data of stagedExpImages){
+      const key = rec.id + '_img_' + Date.now() + '_' + (i++);
+      await receiptDB.put(key, data);
+      rec.imgPending.push({ key: key });
+    }
+    return rec;
+  }
+
+  // Uploads waiting photos and trashes removed ones. Runs after the record itself is on the Sheet. Never throws.
+  async function syncRecordImages(id){
+    const pin = getSessionPin();
+    let rec = records.find(r => r.id === id);
+    if(!rec || !pin || !recHasImgWork(rec)) return;
+    if(currentUser !== 'Master' && rec.owner !== currentUser) return; // the Sheet enforces the same rule
+    try {
+      for(const fid of (rec.imgTrash || []).slice()){
+        await postToSheet({ action: 'rimage_delete', pin: pin, fileId: fid });
+        rec = records.find(r => r.id === id);
+        if(!rec) return;
+        rec.imgTrash = (rec.imgTrash || []).filter(x => x !== fid);
+        saveRecordsLocal();
+      }
+      for(const p of ((rec.imgPending || []).slice())){
+        const data = await receiptDB.get(p.key);
+        let cur = records.find(r => r.id === id);
+        if(!cur) return;
+        if(!data){ cur.imgPending = cur.imgPending.filter(x => x.key !== p.key); saveRecordsLocal(); continue; } // photo no longer on this phone
+        const r = await postToSheet({ action: 'rimage_upload', pin: pin, recordId: id, data: data });
+        cur = records.find(x => x.id === id);
+        if(!cur || !(cur.imgPending || []).some(x => x.key === p.key)){
+          // expense deleted, or the photo removed, while it was uploading
+          try { await postToSheet({ action: 'rimage_delete', pin: pin, fileId: r.fileId }); } catch(e){}
+          continue;
+        }
+        cur.images = (cur.images || []).concat([{ fileId: r.fileId }]);
+        cur.imgPending = cur.imgPending.filter(x => x.key !== p.key);
+        cur.updatedAt = new Date().toISOString();
+        cur.submitted = false;
+        saveRecordsLocal();
+        await receiptDB.del(p.key);
+        const stamp = cur.updatedAt;
+        await postToSheet({ action: 'record_update', record: serverRecord(cur) });
+        const after = records.find(x => x.id === id);
+        if(after && after.updatedAt === stamp){ after.submitted = true; saveRecordsLocal(); }
+      }
+    } catch(err){ /* offline, or the Sheet script isn't updated yet — stays pending and retries on the next sync */ }
+  }
+
+  function attachExpImagesLater(id){
+    laterExpId = id;
+    document.getElementById('expImgLater').click();
+  }
+  async function onExpImgLaterPicked(input){
+    const files = Array.from(input.files || []);
+    const id = laterExpId;
+    laterExpId = null;
+    try { input.value = ''; } catch(e){}
+    if(!files.length || !id) return;
+    const rec = records.find(r => r.id === id);
+    if(!rec || !canEditExpImages(rec)) return;
+    let added = 0, skipped = 0;
+    try {
+      for(const f of files){
+        if(expImgCount(rec) >= EXP_IMG_MAX){ skipped++; continue; }
+        const data = await compressReceiptFile(f);
+        const key = rec.id + '_img_' + Date.now() + '_' + added;
+        await receiptDB.put(key, data);
+        rec.imgPending = (rec.imgPending || []).concat([{ key: key }]);
+        added++;
+      }
+    } catch(err){ showToast(err.message || 'Couldn\'t read that photo.'); }
+    if(added){
+      rec.updatedAt = new Date().toISOString();
+      rec.submitted = false;
+      saveRecordsLocal();
+      renderExpenseList();
+      showToast(added === 1 ? 'Photo saved ✓' : added + ' photos saved ✓');
+      await syncRecord(rec);
+      renderExpenseList();
+    }
+    if(skipped) showToast(`Only ${EXP_IMG_MAX} photos per expense.`);
+  }
+
+  function expImgRowHtml(r){
+    const n = expImgCount(r);
+    const canAdd = canEditExpImages(r) && n < EXP_IMG_MAX;
+    if(!n && !canAdd) return '';
+    const view = n ? `<button class="delete-btn" style="color:var(--blue-light);" onclick="viewExpImages('${r.id}')">📎 ${n} photo${n === 1 ? '' : 's'}</button>` : '';
+    const add = canAdd ? `<button class="delete-btn" style="color:var(--muted);" onclick="attachExpImagesLater('${r.id}')">📷 Add photos</button>` : '';
+    const note = (r.imgPending && r.imgPending.length)
+      ? `<span class="receipt-note">${getSessionPin() ? 'uploads when there\'s signal' : 'saved on this phone — log out and back in to upload'}</span>` : '';
+    return `<div class="receipt-row">${view}${add}${note}</div>`;
+  }
+
+  async function viewExpImages(id){
+    const r = records.find(x => x.id === id);
+    if(!r) return;
+    closeReceiptModal();
+    const items = (r.images || []).map(x => ({ fileId: x.fileId })).concat((r.imgPending || []).map(x => ({ key: x.key })));
+    const modal = document.createElement('div');
+    modal.id = 'receiptModal';
+    modal.className = 'receipt-modal';
+    modal.innerHTML = `<div class="receipt-modal-card">
+        <div class="receipt-modal-title">${escapeHtml(r.category || 'Expense')} — ${items.length} photo${items.length === 1 ? '' : 's'}</div>
+        <div class="receipt-modal-body" id="receiptModalBody">${items.map((_, i) => `<div class="exp-view-slot" id="expViewSlot${i}">Loading photo ${i + 1}…</div>`).join('')}</div>
+        <button class="btn-secondary" style="margin-top:10px;" onclick="closeReceiptModal()">Close</button>
+      </div>`;
+    modal.addEventListener('click', e => { if(e.target === modal) closeReceiptModal(); });
+    document.body.appendChild(modal);
+    for(let i = 0; i < items.length; i++){
+      const it = items[i];
+      try {
+        let data = null;
+        if(it.key) data = await receiptDB.get(it.key);
+        else {
+          data = receiptViewCache[it.fileId];
+          if(!data){
+            const pin = getSessionPin();
+            if(!pin) throw new Error('Log out and back in once, then try again.');
+            const res = await postToSheet({ action: 'rimage_get', pin: pin, fileId: it.fileId });
+            data = receiptViewCache[it.fileId] = res.data;
+          }
+        }
+        if(!data) throw new Error('Photo not found on this phone.');
+        const slot = document.getElementById('expViewSlot' + i);
+        if(!slot) return; // closed while loading
+        slot.textContent = '';
+        const img = document.createElement('img');
+        img.alt = 'Photo ' + (i + 1);
+        img.src = data;
+        slot.appendChild(img);
+      } catch(err){
+        const slot = document.getElementById('expViewSlot' + i);
+        if(slot){
+          const msg = err && err.message;
+          slot.textContent = (msg && msg !== 'Failed to fetch') ? msg : 'Couldn\'t load photo ' + (i + 1) + ' — check your signal and try again.';
+        }
+      }
+    }
   }
 
   // ── Vehicle maintenance log ──
@@ -3338,7 +3824,9 @@
   }
   function toggleInvoiceHeaderEdit(){ invoiceHeaderEditing = true; renderInvoice(); }
   // Hides the buttons so the screenshot is just the invoice; tapping the invoice brings them back.
-  function invoiceCleanView(){
+  function invoiceCleanView(ev){
+    // Stop this same tap from reaching the invoice itself, or it would un-hide the buttons straight away.
+    if(ev && ev.stopPropagation) ev.stopPropagation();
     document.getElementById('invoiceControls').classList.add('hidden');
     document.getElementById('invoiceSheet').onclick = function(){
       document.getElementById('invoiceControls').classList.remove('hidden');
@@ -3383,7 +3871,7 @@
       <div id="invoiceControls" style="margin-top:18px; padding-top:14px; border-top:1px dashed var(--border);">
         <div style="font-size:12px; color:var(--muted); text-align:center; margin-bottom:10px;">To send: tap Screenshot view, take a screenshot, then text it to the customer.</div>
         <div class="receipt-btns">
-          <button type="button" class="btn-secondary" onclick="invoiceCleanView()">Screenshot view</button>
+          <button type="button" class="btn-secondary" onclick="invoiceCleanView(event)">Screenshot view</button>
           <button type="button" class="btn-secondary" onclick="toggleInvoiceHeaderEdit()">Edit header</button>
         </div>
         <button type="button" class="btn-primary" style="margin-top:10px;" onclick="closeInvoice()">Close</button>
@@ -3760,6 +4248,7 @@
       post(new Date(t.date), t.region || REGION_BY_LOGIN[t.boughtBy] || 'Not set', delta({ tools: (t.cost || 0) }));
     });
     visibleExpenses.forEach(r => {
+      if(r.category === DELIVERY_FUEL_CATEGORY) return; // receipt record only — the job's own gas cost is already counted
       const amt = r.amount || 0;
       post(new Date(r.date), r.region || REGION_BY_LOGIN[r.owner] || 'Not set',
         r.category === FUEL_CATEGORY ? delta({ fuel: amt }) : delta({ expenses: amt }));
